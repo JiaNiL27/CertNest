@@ -1,3 +1,7 @@
+import { randomBytes } from "node:crypto";
+import sharp from "sharp";
+import { MAX_FILE_SIZE } from "../src/lib/files/limits";
+import { adminClient } from "../tests/helpers";
 import {
   createUser,
   deleteUser,
@@ -79,6 +83,51 @@ test("add, find, view, edit and delete a certificate", async ({ page, isMobile }
   await page.getByRole("menuitem", { name: "Delete" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
   await expect(page.getByText("No certificates yet")).toBeVisible();
+});
+
+test("two files near the size limit upload together; a larger one is refused", async ({ page }) => {
+  await signIn(page, user);
+  await page.goto("/certificates/new");
+  await page.getByLabel("Badge title").fill("Large files");
+  await page.getByLabel("Issuing organization").fill("Org");
+
+  const pdf = (size: number) => {
+    const file = pdfFile("large.pdf");
+    return { ...file, buffer: Buffer.concat([file.buffer, Buffer.alloc(size - file.buffer.length)]) };
+  };
+  await page.locator("#original").setInputFiles(pdf(MAX_FILE_SIZE + 1));
+  await page.getByRole("button", { name: "Add certificate" }).click();
+  await expect(page.getByText("Files must be 4 MB or smaller.")).toBeVisible();
+
+  // Noise barely compresses, so this PNG stays about as big as its pixels.
+  const side = 1100;
+  const badge = await sharp(randomBytes(side * side * 3), {
+    raw: { width: side, height: side, channels: 3 },
+  })
+    .png()
+    .toBuffer();
+  expect(badge.length).toBeGreaterThan(3.4 * 1024 * 1024);
+  expect(badge.length).toBeLessThan(MAX_FILE_SIZE);
+
+  const uploads: number[] = [];
+  page.on("request", (r) => {
+    if (r.url().endsWith("/api/files")) uploads.push(1);
+  });
+  await page.locator("#original").setInputFiles(pdf(MAX_FILE_SIZE));
+  await page.locator("#badge").setInputFiles({ name: "badge.png", mimeType: "image/png", buffer: badge });
+  await page.getByRole("button", { name: "Add certificate" }).click();
+  await expect(page).toHaveURL(/\/certificates$/, { timeout: 45_000 });
+  expect(uploads).toHaveLength(2);
+
+  const { data } = await adminClient()
+    .from("certificate_files")
+    .select("kind, file_name")
+    .eq("user_id", user.id)
+    .order("kind");
+  expect(data).toEqual([
+    { kind: "badge_image", file_name: "badge.png" },
+    { kind: "original", file_name: "large.pdf" },
+  ]);
 });
 
 test("form validation explains what to fix", async ({ page }) => {

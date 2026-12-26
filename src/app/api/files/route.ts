@@ -1,8 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { MAX_FILE_SIZE } from "@/lib/files/limits";
 import {
   FileError,
-  MAX_FILE_SIZE,
   getSignedFileUrl,
   uploadCertificateFiles,
   type InputFile,
@@ -18,8 +18,9 @@ const STATUS: Record<FileError["code"], number> = {
   storage_failed: 500,
 };
 
-// Two files plus multipart overhead.
-const MAX_REQUEST_SIZE = 2 * MAX_FILE_SIZE + 1024 * 1024;
+// One file plus multipart overhead; stays under Vercel's 4.5 MB body limit.
+// Larger pairs of files are sent as two requests.
+const MAX_REQUEST_SIZE = MAX_FILE_SIZE + 256 * 1024;
 
 const noStore = { "Cache-Control": "no-store" };
 

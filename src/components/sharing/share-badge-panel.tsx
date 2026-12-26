@@ -24,7 +24,12 @@ import {
 import { linkedInAddToProfileUrl } from "@/lib/sharing/urls";
 import { CACHE_NOTE, LinkRow, LinkSettings, ShareButtons } from "./share-link-controls";
 
-type State = { share: ShareView | null; badge: ShareBadgeInfo; portfolioUrl: string | null };
+type State = {
+  share: ShareView | null;
+  badge: ShareBadgeInfo;
+  portfolioUrl: string | null;
+  aiEnabled: boolean;
+};
 
 function Step({
   n,
@@ -99,7 +104,7 @@ export function ShareBadgePanel({
     );
   }
 
-  const { share, badge } = state;
+  const { share, badge, aiEnabled } = state;
   const setShare = (next: ShareView | null) => setState((s) => s && { ...s, share: next });
 
   // Prefer the issuer's own page; it's permanent and more trustworthy than a
@@ -160,17 +165,19 @@ export function ShareBadgePanel({
             <p className="text-xs text-muted-foreground">
               A LinkedIn post can only include the link; copy any text you want to add. {CACHE_NOTE}
             </p>
-            <details className="group rounded-lg border px-4 py-3">
-              <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-medium">
-                <span className="flex items-center gap-2">
-                  <Sparkles className="size-4 text-primary" aria-hidden /> Write the post text with AI
-                </span>
-                <ChevronDown className="size-4 transition-transform group-open:rotate-180" aria-hidden />
-              </summary>
-              <div className="pt-4">
-                <AiPostPanel certificateId={certificateId} initial={initialAi} />
-              </div>
-            </details>
+            {aiEnabled && (
+              <details className="group rounded-lg border px-4 py-3">
+                <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-medium">
+                  <span className="flex items-center gap-2">
+                    <Sparkles className="size-4 text-primary" aria-hidden /> Write the post text with AI
+                  </span>
+                  <ChevronDown className="size-4 transition-transform group-open:rotate-180" aria-hidden />
+                </summary>
+                <div className="pt-4">
+                  <AiPostPanel certificateId={certificateId} initial={initialAi} />
+                </div>
+              </details>
+            )}
             <details className="group rounded-lg border px-4 py-3">
               <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-medium">
                 Link settings

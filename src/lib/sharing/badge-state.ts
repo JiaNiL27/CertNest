@@ -1,5 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { isAiEnabled } from "@/lib/ai/config";
 import type { CertificateDetail } from "@/lib/certificates/queries";
 import { getSiteUrl } from "@/lib/site-url";
 import {
@@ -28,6 +29,7 @@ export type ShareBadgeState = {
   share: ShareView | null;
   badge: ShareBadgeInfo;
   portfolioUrl: string | null;
+  aiEnabled: boolean;
 };
 
 export function toShareView(share: Share): ShareView {
@@ -64,5 +66,6 @@ export async function loadShareBadgeState(
       originalFileId: certificate.original?.id ?? null,
     },
     portfolioUrl: portfolioHome ? `${getSiteUrl()}${portfolioHome}` : null,
+    aiEnabled: isAiEnabled(),
   };
 }

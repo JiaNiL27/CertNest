@@ -9,6 +9,7 @@ import { AiPostPanel } from "@/components/ai/ai-post-panel";
 import { todayUtc } from "@/lib/certificates/display";
 import { getCertificate } from "@/lib/certificates/queries";
 import { createClient } from "@/lib/supabase/server";
+import { isAiEnabled } from "@/lib/ai/config";
 import { loadAiPanelState } from "@/lib/ai/panel-state";
 import { loadShareBadgeState } from "@/lib/sharing/badge-state";
 import { DetailSkeleton } from "@/components/certnest/skeletons";
@@ -26,7 +27,7 @@ async function Details({ params }: Pick<PageProps<"/certificates/[id]">, "params
   // browser on mount.
   const [shareState, aiState] = await Promise.all([
     loadShareBadgeState(supabase, certificate),
-    loadAiPanelState(supabase, certificate),
+    isAiEnabled() ? loadAiPanelState(supabase, certificate) : undefined,
   ]);
 
   return (
@@ -40,13 +41,15 @@ async function Details({ params }: Pick<PageProps<"/certificates/[id]">, "params
           </Link>
         }
       />
-      <section className="flex flex-col gap-4 rounded-xl border p-6">
-        <div>
-          <h2 className="text-2xl font-semibold">LinkedIn post</h2>
-          <p className="text-muted-foreground">Draft a post about this badge with AI, then edit it.</p>
-        </div>
-        <AiPostPanel certificateId={certificate.id} initial={aiState} />
-      </section>
+      {aiState && (
+        <section className="flex flex-col gap-4 rounded-xl border p-6">
+          <div>
+            <h2 className="text-2xl font-semibold">LinkedIn post</h2>
+            <p className="text-muted-foreground">Draft a post about this badge with AI, then edit it.</p>
+          </div>
+          <AiPostPanel certificateId={certificate.id} initial={aiState} />
+        </section>
+      )}
       <div className="rounded-xl border p-6">
         <ShareBadgePanel certificateId={certificate.id} initial={shareState} initialAi={aiState} />
       </div>

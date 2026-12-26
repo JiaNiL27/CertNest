@@ -1,9 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { AI_UNAVAILABLE, isAiEnabled } from "@/lib/ai/config";
 import { EXTRACT_PROMPT, EXTRACT_SCHEMA, EXTRACT_SYSTEM, parseExtraction } from "@/lib/ai/extract";
 import { AiError, generateJson } from "@/lib/ai/provider";
 import { detectFileType } from "@/lib/files/detect";
+import { FILE_TOO_LARGE, MAX_FILE_SIZE } from "@/lib/files/limits";
 import { sanitizeImage } from "@/lib/files/sanitize";
-import { MAX_FILE_SIZE } from "@/lib/files/service";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -22,9 +23,9 @@ const fail = (error: string, status: number, headers: Record<string, string> = {
 
 /**
  * "Fill from file": reads certificate fields out of one PDF or image.
- * Order: sign-in → file checks → hourly quota → model. The file is never
- * stored here; it only goes to the AI provider. Images lose their metadata
- * first. Provider failures give the quota back.
+ * Order: sign-in → AI enabled → file checks → hourly quota → model. The file
+ * is never stored here; it only goes to the AI provider. Images lose their
+ * metadata first. Provider failures give the quota back.
  */
 export async function POST(request: NextRequest) {
   const supabase = await createClient();
@@ -32,11 +33,12 @@ export async function POST(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return fail("Please sign in again.", 401);
+  if (!isAiEnabled()) return fail(AI_UNAVAILABLE, 503);
 
   const form = await request.formData().catch(() => null);
   const file = form?.get("file");
   if (!(file instanceof File) || file.size === 0) return fail("Choose a file first.", 400);
-  if (file.size > MAX_FILE_SIZE) return fail("Files must be 10 MB or smaller.", 413);
+  if (file.size > MAX_FILE_SIZE) return fail(FILE_TOO_LARGE, 413);
 
   let bytes: Uint8Array = new Uint8Array(await file.arrayBuffer());
   const type = detectFileType(bytes);

@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
+import { AI_UNAVAILABLE, isAiEnabled } from "@/lib/ai/config";
 import { buildPostPrompt, LANGUAGES, TONES } from "@/lib/ai/prompt";
 import { AiError, streamText } from "@/lib/ai/provider";
 import { getCertificate } from "@/lib/certificates/queries";
@@ -25,8 +26,8 @@ const json = (error: string, status: number, headers: Record<string, string> = {
 
 /**
  * Streams a LinkedIn post draft (text/plain) for the caller's own certificate.
- * Order: sign-in → ownership → hourly quota → model. Failures before any text
- * is produced give the quota back.
+ * Order: sign-in → AI enabled → ownership → hourly quota → model. Failures
+ * before any text is produced give the quota back.
  */
 export async function POST(request: NextRequest) {
   const supabase = await createClient();
@@ -34,6 +35,7 @@ export async function POST(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return json("Please sign in again.", 401);
+  if (!isAiEnabled()) return json(AI_UNAVAILABLE, 503);
 
   const parsed = body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return json("Invalid request.", 400);

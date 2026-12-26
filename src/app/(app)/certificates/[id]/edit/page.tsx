@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { CertificateForm } from "@/components/certnest/certificate-form";
+import { isAiEnabled } from "@/lib/ai/config";
 import { getCertificate } from "@/lib/certificates/queries";
 import { createClient } from "@/lib/supabase/server";
 import { FormSkeleton } from "@/components/certnest/skeletons";
@@ -24,7 +25,7 @@ async function EditForm({
           Your certificate was saved, but the file upload failed. Please choose the file again.
         </p>
       )}
-      <CertificateForm certificate={certificate} />
+      <CertificateForm certificate={certificate} aiEnabled={isAiEnabled()} />
     </>
   );
 }

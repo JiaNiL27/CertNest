@@ -7,6 +7,9 @@ if (existsSync(".env.local")) process.loadEnvFile(".env.local");
 
 const PORT = 3200;
 const BASE_URL = `http://localhost:${PORT}`;
+// Same build with AI turned off, used by e2e/ai-off.spec.ts.
+const AI_OFF_PORT = 3201;
+const AI_OFF_URL = `http://localhost:${AI_OFF_PORT}`;
 
 export default defineConfig({
   testDir: "e2e",
@@ -26,15 +29,27 @@ export default defineConfig({
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },
     { name: "mobile", use: { ...devices["Pixel 7"] } },
   ],
-  webServer: {
-    command: `npx next start -p ${PORT}`,
-    url: `${BASE_URL}/login`,
-    reuseExistingServer: false,
-    timeout: 120_000,
-    env: {
-      AI_PROVIDER: "mock",
-      CERTNEST_E2E: "true",
-      SITE_URL: BASE_URL,
+  webServer: [
+    {
+      command: `npx next start -p ${PORT}`,
+      url: `${BASE_URL}/login`,
+      reuseExistingServer: false,
+      timeout: 120_000,
+      env: {
+        AI_PROVIDER: "mock",
+        CERTNEST_E2E: "true",
+        SITE_URL: BASE_URL,
+      },
     },
-  },
+    {
+      command: `npx next start -p ${AI_OFF_PORT}`,
+      url: `${AI_OFF_URL}/login`,
+      reuseExistingServer: false,
+      timeout: 120_000,
+      env: {
+        AI_PROVIDER: "off",
+        SITE_URL: AI_OFF_URL,
+      },
+    },
+  ],
 });

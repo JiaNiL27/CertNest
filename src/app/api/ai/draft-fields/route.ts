@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { AI_UNAVAILABLE, isAiEnabled } from "@/lib/ai/config";
 import {
   DRAFT_SCHEMA,
   DRAFT_SYSTEM,
@@ -26,8 +27,8 @@ const fail = (error: string, status: number, headers: Record<string, string> = {
 /**
  * "Suggest with AI": drafts a description and/or skills from the form's
  * current title, issuer and platform (the certificate may not be saved yet).
- * Order: sign-in → input → hourly quota → model. Provider failures give the
- * quota back.
+ * Order: sign-in → AI enabled → input → hourly quota → model. Provider
+ * failures give the quota back.
  */
 export async function POST(request: NextRequest) {
   const supabase = await createClient();
@@ -35,6 +36,7 @@ export async function POST(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return fail("Please sign in again.", 401);
+  if (!isAiEnabled()) return fail(AI_UNAVAILABLE, 503);
 
   const parsed = draftFieldsInput.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return fail("Add a title and issuing organization first.", 400);

@@ -12,10 +12,9 @@ import { getAiRemaining } from "@/app/(app)/certificates/ai-actions";
 import type { CertificateDetail, CertificateFile } from "@/lib/certificates/queries";
 import type { DraftedFields } from "@/lib/ai/draft-fields";
 import type { ExtractedFields } from "@/lib/ai/extract";
+import { FILE_TOO_LARGE, MAX_FILE_SIZE, MAX_FILE_SIZE_MB } from "@/lib/files/limits";
 import { formatFileSize } from "@/lib/format";
 import { DeleteCertificateDialog } from "./delete-certificate-dialog";
-
-const MAX_FILE_SIZE = 10 * 1024 * 1024;
 
 type Errors = Record<string, string>;
 
@@ -180,7 +179,14 @@ function FilePicker({
   );
 }
 
-export function CertificateForm({ certificate }: { certificate?: CertificateDetail }) {
+export function CertificateForm({
+  certificate,
+  aiEnabled,
+}: {
+  certificate?: CertificateDetail;
+  /** Off hides every AI control. */
+  aiEnabled: boolean;
+}) {
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
   const [pending, startTransition] = useTransition();
@@ -211,8 +217,8 @@ export function CertificateForm({ certificate }: { certificate?: CertificateDeta
   // Shared hourly AI limit; null until loaded (or if it can't be read).
   const [aiRemaining, setAiRemaining] = useState<number | null>(null);
   useEffect(() => {
-    getAiRemaining().then(setAiRemaining, () => undefined);
-  }, []);
+    if (aiEnabled) getAiRemaining().then(setAiRemaining, () => undefined);
+  }, [aiEnabled]);
   const updateRemaining = (res: Response) => {
     const n = Number.parseInt(res.headers.get("X-AI-Remaining") ?? "", 10);
     if (!Number.isNaN(n)) setAiRemaining(n);
@@ -294,7 +300,7 @@ export function CertificateForm({ certificate }: { certificate?: CertificateDeta
     const form = formRef.current;
     if (!original || !form) return;
     if (original.size > MAX_FILE_SIZE) {
-      setFillMessage({ ok: false, text: "Files must be 10 MB or smaller." });
+      setFillMessage({ ok: false, text: FILE_TOO_LARGE });
       return;
     }
     setFilling(true);
@@ -357,17 +363,19 @@ export function CertificateForm({ certificate }: { certificate?: CertificateDeta
     event.preventDefault();
     const all = new FormData(event.currentTarget);
 
-    // Files go to /api/files; the server action only gets text fields.
-    const files = new FormData();
-    for (const key of ["original", "badge"] as const) {
+    // Files go to /api/files; the server action only gets text fields. The
+    // badge goes first: an image original is only copied as the badge image
+    // when there isn't one yet.
+    const files: ["badge" | "original", File][] = [];
+    for (const key of ["badge", "original"] as const) {
       const file = all.get(key);
       all.delete(key);
       if (file instanceof File && file.size > 0) {
         if (file.size > MAX_FILE_SIZE) {
-          setErrors({ [key]: "Files must be 10 MB or smaller." });
+          setErrors({ [key]: FILE_TOO_LARGE });
           return;
         }
-        files.set(key, file);
+        files.push([key, file]);
       }
     }
 
@@ -381,9 +389,12 @@ export function CertificateForm({ certificate }: { certificate?: CertificateDeta
         return;
       }
 
-      if (files.has("original") || files.has("badge")) {
-        files.set("certificate_id", result.id);
-        const res = await fetch("/api/files", { method: "POST", body: files });
+      // One request per file, to stay under the host's request size limit.
+      for (const [key, file] of files) {
+        const upload = new FormData();
+        upload.set("certificate_id", result.id);
+        upload.set(key, file);
+        const res = await fetch("/api/files", { method: "POST", body: upload });
         if (!res.ok) {
           const body = (await res.json().catch(() => ({}))) as { error?: string };
           const message = `Your details were saved, but the upload failed: ${
@@ -492,7 +503,7 @@ export function CertificateForm({ certificate }: { certificate?: CertificateDeta
             />
           </Field>
         </div>
-        {(snap.descriptionEmpty || snap.skillsEmpty || draftMessage) && (
+        {aiEnabled && (snap.descriptionEmpty || snap.skillsEmpty || draftMessage) && (
           <div className="flex flex-col items-start gap-2 rounded-lg bg-muted p-3 sm:col-span-2">
             <Button
               type="button"
@@ -614,7 +625,7 @@ export function CertificateForm({ certificate }: { certificate?: CertificateDeta
         <Field
           name="original"
           label="Certificate file (optional)"
-          hint="PDF, PNG, JPEG or WebP, up to 10 MB. Only you can download it. If it's an image and you don't add a badge image, a copy is used as your badge image, which can appear on your public pages."
+          hint={`PDF, PNG, JPEG or WebP, up to ${MAX_FILE_SIZE_MB} MB. Only you can download it. If it's an image and you don't add a badge image, a copy is used as your badge image, which can appear on your public pages.`}
           errors={errors}
         >
           {certificate?.original && (
@@ -629,7 +640,7 @@ export function CertificateForm({ certificate }: { certificate?: CertificateDeta
               setFillMessage(undefined);
             }}
           />
-          {original && (
+          {aiEnabled && original && (
             <div className="flex flex-col items-start gap-2 rounded-lg bg-muted p-3">
               <Button type="button" variant="outline" size="sm" disabled={filling || pending} onClick={fillFromFile}>
                 <Sparkles aria-hidden /> {filling ? "Reading file…" : "Fill from file"}
@@ -653,7 +664,7 @@ export function CertificateForm({ certificate }: { certificate?: CertificateDeta
         <Field
           name="badge"
           label="Badge image (optional)"
-          hint="PNG, JPEG or WebP, up to 10 MB. Shown on your cards and, if you allow it, on public pages. Image metadata (like location) is removed."
+          hint={`PNG, JPEG or WebP, up to ${MAX_FILE_SIZE_MB} MB. Shown on your cards and, if you allow it, on public pages. Image metadata (like location) is removed.`}
           errors={errors}
         >
           {certificate?.badge && (

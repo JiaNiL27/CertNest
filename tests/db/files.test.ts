@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { MAX_FILE_SIZE } from "@/lib/files/limits";
 import {
   BUCKET,
   FileError,
@@ -82,9 +83,9 @@ describe("upload validation", () => {
     expect(data ?? []).toHaveLength(0);
   });
 
-  it("rejects files over 10 MB", async () => {
+  it("rejects files over 4 MB", async () => {
     const cert = await insertCertificate(a);
-    const big = new Uint8Array(10 * 1024 * 1024 + 1);
+    const big = new Uint8Array(MAX_FILE_SIZE + 1);
     big.set(PDF);
     await expectFileError(
       uploadCertificateFiles(a.client, cert, { original: { bytes: big, name: "big.pdf" } }),
@@ -139,6 +140,19 @@ describe("images", () => {
     const files = await filesOf(cert);
     expect(files.filter((f) => f.kind === "badge_image")).toHaveLength(1);
     expect(files.find((f) => f.kind === "badge_image")?.file_name).toBe("badge.jpg");
+  });
+
+  it("keeps the badge image when the original image is uploaded after it", async () => {
+    const cert = await insertCertificate(a);
+    await uploadCertificateFiles(a.client, cert, {
+      badge: { bytes: await jpegWithExif(), name: "badge.jpg" },
+    });
+    await uploadCertificateFiles(a.client, cert, {
+      original: { bytes: await jpegWithExif(), name: "certificate.jpg" },
+    });
+    const files = await filesOf(cert);
+    expect(files.filter((f) => f.kind === "badge_image").map((f) => f.file_name)).toEqual(["badge.jpg"]);
+    expect(files.filter((f) => f.kind === "original")).toHaveLength(1);
   });
 
   it("replacing a file removes the old row and storage object", async () => {

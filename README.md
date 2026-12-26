@@ -55,7 +55,7 @@ npm run test:e2e   # next build, then Playwright (desktop + Pixel 7 emulation) w
 ```
 
 End-to-end tests (`e2e/`) start a production server on port 3200 with the test-only AI provider
-(`AI_PROVIDER=mock`, `CERTNEST_E2E=true`), create confirmed throwaway users through the admin API,
+(`AI_PROVIDER=mock`, `CERTNEST_E2E=true`) and one on port 3201 with AI off, create confirmed throwaway users through the admin API,
 and delete them afterwards. First run only: `npx playwright install chromium`. Sign-up and email
 verification need a real inbox and stay a manual check.
 
@@ -110,19 +110,26 @@ edited, `field_sources` records `ai_generated`, and `src/lib/ai/draft-fields.ts`
 that claim "verified"/"accredited", are too long, or have too many skills (max 8). Same hourly
 limit.
 
+**Turning AI off:** `AI_PROVIDER=off` hides every AI control and makes the AI routes answer 503
+without using quota or sending data. An incomplete setup counts as off too (no key, unknown
+provider, or Gemini in production without the flag below). Saved drafts stay in the database. On
+Vercel, redeploy after changing it. Rules: `src/lib/ai/config.ts`.
+
 The provider is chosen with `AI_PROVIDER` (`src/lib/ai/provider.ts`). Development uses the Gemini
 free tier (`GEMINI_API_KEY` from https://aistudio.google.com) — Google may use free-tier prompts,
 so use test data only. The default model is `gemini-flash-lite-latest`, falling back to
 `gemini-flash-latest` when the first is overloaded or doesn't start answering within 15 seconds
 (SDK retries are off so requests never hang). Production refuses Gemini unless `AI_ALLOW_GEMINI_IN_PRODUCTION=true` (paid
-key). **Before launch:** switch to a paid provider (Gemini paid or Claude).
+key). **Before launch:** keep AI off, or switch to a paid provider (Gemini paid or Claude).
 
 ## Files
 
 Uploads go through `POST /api/files` (multipart: `certificate_id`, `original`, `badge`); the owner
 downloads via `GET /api/files?id=…`, which redirects to a 60-second signed URL. File types are
-detected from magic bytes (PDF, PNG, JPEG, WebP), the limit is 10 MB per file, and images are
+detected from magic bytes (PDF, PNG, JPEG, WebP), the limit is 4 MB per file (`src/lib/files/limits.ts`), and images are
 re-encoded with `sharp` to strip EXIF/GPS metadata. Each certificate keeps at most one original file
 and one badge image; an image original without a badge image also gets a separate badge copy.
+The form sends one file per request, badge first, because Vercel refuses bodies over 4.5 MB. The
+database and bucket still allow 10 MB as an outer limit.
 
 Other checks: `npm run typecheck`, `npm run lint`.

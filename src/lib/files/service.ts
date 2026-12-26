@@ -4,13 +4,13 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { randomBase62 } from "@/lib/random";
 import { detectFileType, type DetectedFile } from "./detect";
+import { FILE_TOO_LARGE, MAX_FILE_SIZE } from "./limits";
 import { sanitizeImage } from "./sanitize";
 
 // All functions take the caller's own Supabase client, so storage and table
 // access is limited by RLS. No service role here.
 
 export const BUCKET = "certificate-files";
-export const MAX_FILE_SIZE = 10 * 1024 * 1024;
 
 export type FileKind = "original" | "badge_image";
 export type InputFile = { bytes: Uint8Array; name: string };
@@ -28,7 +28,7 @@ const MESSAGES: Record<FileErrorCode, string> = {
   unauthorized: "Please sign in again.",
   not_found: "Not found.",
   empty: "The file is empty.",
-  too_large: "Files must be 10 MB or smaller.",
+  too_large: FILE_TOO_LARGE,
   unsupported_type: "Only PDF, PNG, JPEG and WebP files are supported.",
   invalid_image: "This image could not be processed. Please try another file.",
   storage_failed: "The file could not be saved. Please try again.",

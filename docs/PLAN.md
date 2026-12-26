@@ -211,7 +211,7 @@ generated_contents (
 ### 上传验证（服务器端）
 
 - 确认用户已登录，而且证书属于他。
-- 大小不超过 10 MB。
+- 大小不超过 4 MB（2026-12-26 用户决定，原为 10 MB）：Vercel 每次请求最多约 4.5 MB，表单因此每次只传一个文件（先徽章图，后证书文件）。数据库和 bucket 保留 10 MB 作为外层限制。
 - 用文件开头的 magic bytes 判断类型，不相信扩展名和浏览器给的 MIME：PDF 是 `%PDF-`，PNG、JPEG、WebP 各按其签名。
 - 图片在保存前去掉 EXIF 等 metadata（里面可能有拍摄地点），因为图片可能会被公开。
 
@@ -239,7 +239,7 @@ generated_contents (
 - 用户输入的内容一律当纯文本渲染，不使用 `dangerouslySetInnerHTML`。
 - 证书链接只接受 `http` 和 `https`，打开时加 `rel="noopener noreferrer"`。
 - AI 接口：确认证书属于当前用户，每个用户每小时有生成次数上限（M5 时加一张 `ai_requests` 记录表）。M5 实现：上限 10 次/小时，由数据库函数 `consume_ai_quota` 原子检查并记录；用户不能自行写入、删除或退还记录。只把证书字段送给 AI，不送姓名、邮箱、链接和 Credential ID。
-- AI 供应商（2026-10-27 决定）：开发阶段用 Gemini 免费版（只用测试资料），正式上线前必须换成付费供应商（Gemini 付费版或 Claude）；正式环境默认拒绝使用 Gemini 免费版。
+- AI 供应商（2026-10-27 决定）：开发阶段用 Gemini 免费版（只用测试资料），正式上线前必须换成付费供应商（Gemini 付费版或 Claude）；正式环境默认拒绝使用 Gemini 免费版。2026-12-26 补充：上线时可以先不开 AI（`AI_PROVIDER=off`），所有 AI 按钮隐藏、AI 接口回 503 且不扣次数；没有设定好可用的 AI 时也自动视为关闭。
 
 ## 页面与路由
 
@@ -286,7 +286,7 @@ generated_contents (
 以下全部完成前不对外开放注册：
 
 - [ ] 建立正式 Supabase 项目（与 `certnest-dev` 分开），套用全部 migration，确认 RLS 和 storage policy。
-- [ ] AI 换成付费供应商（Gemini 付费版或 Claude），设定 `AI_PROVIDER` 和对应 key；正式环境不设 `AI_ALLOW_GEMINI_IN_PRODUCTION`，除非用的是付费 key。
+- [ ] AI 二选一：设 `AI_PROVIDER=off` 关闭（2026-12-26 用户决定先用这个），或换成付费供应商（Gemini 付费版或 Claude），设定 `AI_PROVIDER` 和对应 key；正式环境不设 `AI_ALLOW_GEMINI_IN_PRODUCTION`，除非用的是付费 key。
 - [ ] 接入自己的 SMTP（例如 Resend + 自己的域名，SPF/DKIM），调高 Supabase 寄信上限，自订英文邮件模板。
 - [ ] 部署（例如 Vercel）：设定 `SITE_URL`、Supabase Auth 的 Site URL 和 Redirect URLs；所有密钥只放服务器环境变量。
 - [ ] 确认 Confirm email 已开启。
